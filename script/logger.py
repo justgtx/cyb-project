@@ -51,14 +51,18 @@ class PacketLogger:
         if self.enable_file:
             self._write_jsonl(data)
             
-    def _normalize(self, packet_data:Any) -> dict[str, Any]:
-        #converts dataclass instances from dissector.py into dicts
+    def _normalize(self, packet_data: Any) -> dict[str, Any]:
         if is_dataclass(packet_data) and not isinstance(packet_data, type):
-            return asdict(packet_data)
-        if isinstance(packet_data, dict):
-            return dict(packet_data)
-        return {"raw_repr": repr(packet_data)}
-
+             return asdict(packet_data)
+             raw_dict = asdict(packet_data)
+        elif isinstance(packet_data, dict):
+             return dict(packet_data)
+             raw_dict = dict(packet_data)
+        else:
+             return {"raw_repr": repr(packet_data)}
+             raw_dict = {"raw_repr": repr(packet_data)}
+        return self._serialize_bytes(raw_dict)
+    
     def _format_summary(self, data: dict[str, Any]) -> str:
         #builds concise one-line summary of the packet for console output
         ts = data.get("timestamp") or data.get("logged_at") or "N/A"
@@ -126,6 +130,8 @@ class PacketLogger:
             return "IP"
         if "eth" in data or "ethernet" in data:
             return "ETH"
+        if data.get("wifi"):
+            return "802.11"
         return "UNKNOWN"
     
     
