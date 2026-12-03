@@ -1,4 +1,5 @@
 #scapy3 imports
+from matplotlib.path import Path
 from scapy.all import AsyncSniffer
 import threading
 import sys
@@ -9,8 +10,13 @@ import signal
 from capture import *
 from dissector import *
 from logger import PacketLogger
-from tcp_test import *
-from udp_test import *
+import argparse
+import subprocess
+import sys
+import time
+from pathlib import Path
+#from tcp_test import *
+#from udp_test import *
 
 try:
     from dissector import dissect_packet
@@ -59,49 +65,51 @@ def _fallback_extract(pkt) -> dict | None:
     return data
 
 def process_packet(pkt, logger: PacketLogger) -> None:
-    #Processes a single packet, logs it, and prints a summary.
     if dissect_packet:
         data = dissect_packet(pkt)
     else:
         data = _fallback_extract(pkt)
-    
+
     if data:
         logger.log_packet(data)
-        print(logger.format_summary(data))
         
 def main() -> None:
-    iface = get_loopback_interface()
+    parser = argparse.ArgumentParser(description="CYB 3801 Packet Sniffer")
+    parser.add_argument("--loopback", action="store_true", help="Run loopback TCP/UDP self-test")
+    parser.add_argument("--iface", type=str, default=None, help="Specific interface (e.g., Ethernet, Wi-Fi, en0, wlan0)")
+    parser.add_argument("--count", type=int, default=0, help="Number of packets to capture (0 = unlimited until Ctrl+C)")
+    args = parser.parse_args()
+
     logger = PacketLogger(log_dir="logs", json_filename="test_capture.jsonl")
 
-    # Capture only the loopback test ports to avoid unrelated local traffic
-    bpf_filter = "ip host 127.0.0.1 and (port 9999 or port 8888 or port 53)"
+    if args.loopback:
+        # Docker / local loopback test mode
+        iface = args.iface or get_loopback_interface()
+        bpf_filter = "ip host 127.0.0.1 and (port 9999 or port 8888 or port 53)"
+        sniffer = PacketSniffer(interface=iface, bpf_filter=bpf_filter, monitor_mode=False)
 
-    logger.info(f"Starting background sniffer on '{iface}'...")
-    sniffer = AsyncSniffer(
-        iface=iface,
-        filter=bpf_filter,
-        prn=lambda pkt: process_packet(pkt, logger),
-        store=False,
-    )
+        script_dir = Path(__file__).resolve().parent
+        # Run test generators in a background thread after sniffer starts
+        import threading
+        def send_test_traffic():
+            time.sleep(1.0)
+            logger.info("Sending TCP test packets...")
+            subprocess.run([sys.executable, str(script_dir / "tcp_test.py")], check=True)
+            logger.info("Sending UDP test packets...")
+            subprocess.run([sys.executable, str(script_dir / "udp_test.py")], check=True)
 
-    sniffer.start()
-    time.sleep(1.0)  # Give the sniffer time to bind before sending traffic
+        threading.Thread(target=send_test_traffic, daemon=True).start()
+        sniffer.start(packet_callback=lambda pkt: process_packet(pkt, logger), packet_count=20)
+    else:
+        # Live Wi-Fi Monitor Mode (macOS/Linux) or Ethernet/Managed fallback (Windows desktop)
+        sniffer = PacketSniffer(interface=args.iface, bpf_filter="", monitor_mode=True)
+        logger.info(f"Capturing live traffic on '{sniffer.interface}' (Press Ctrl+C to stop)...")
+        try:
+            sniffer.start(packet_callback=lambda pkt: process_packet(pkt, logger), packet_count=args.count)
+        except KeyboardInterrupt:
+            logger.info("Capture stopped by user.")
 
-    try:
-        logger.info("Sending TCP test packets...")
-        subprocess.run([sys.executable, "script/tcp_test.py"], check=True)
-
-        logger.info("Sending UDP test packets...")
-        subprocess.run([sys.executable, "script/udp_test.py"], check=True)
-
-        time.sleep(1.0)  # Allow final packets to finish processing
-    finally:
-        logger.info("Stopping sniffer...")
-        if sniffer.running:
-            sniffer.stop()
-        else:
-            logger.info("Sniffer was not running.")
-        logger.info(f"Done. Total packets logged: {logger.packet_cnt}")
+    logger.info(f"Done. Total packets logged: {logger.packet_cnt}")
 
 
 if __name__ == "__main__":

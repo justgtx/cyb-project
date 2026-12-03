@@ -51,16 +51,22 @@ class PacketLogger:
         if self.enable_file:
             self._write_jsonl(data)
             
+    def _serialize_bytes(self, obj: Any) -> Any:
+        if isinstance(obj, bytes):
+            return obj.hex()
+        if isinstance(obj, dict):
+            return {k: self._serialize_bytes(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [self._serialize_bytes(v) for v in obj]
+        return obj
+
     def _normalize(self, packet_data: Any) -> dict[str, Any]:
         if is_dataclass(packet_data) and not isinstance(packet_data, type):
-             return asdict(packet_data)
-             raw_dict = asdict(packet_data)
+            raw_dict = asdict(packet_data)
         elif isinstance(packet_data, dict):
-             return dict(packet_data)
-             raw_dict = dict(packet_data)
+            raw_dict = dict(packet_data)
         else:
-             return {"raw_repr": repr(packet_data)}
-             raw_dict = {"raw_repr": repr(packet_data)}
+            raw_dict = {"raw_repr": repr(packet_data)}
         return self._serialize_bytes(raw_dict)
     
     def _format_summary(self, data: dict[str, Any]) -> str:
