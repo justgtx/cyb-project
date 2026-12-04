@@ -128,13 +128,17 @@ class PacketSniffer:
             logger.warning(f"Could not configure Linux monitor mode via iw ({err}); relying on Scapy monitor=True.")
     
     def _run_async_sniff(self, packet_callback: Callable[[Packet], None], packet_count: int, monitor: bool) -> None:
-        if monitor and platform.system() == "Darwin":
-            conf.use_pcap = True
+        packet_seen = False
+
+        def _wrapped_callback(pkt: Packet) -> None:
+            nonlocal packet_seen
+            packet_seen = True
+            packet_callback(pkt)
 
         sniffer = AsyncSniffer(
             iface=self.interface,
             filter=self.bpfilter if self.bpfilter else None,
-            prn=packet_callback,
+            prn=_wrapped_callback,
             count=packet_count,
             store=False,
             monitor=monitor,
@@ -145,7 +149,7 @@ class PacketSniffer:
 
         if getattr(sniffer, "exception", None):
             raise sniffer.exception
-        if not sniffer.running and (not sniffer.thread or not sniffer.thread.is_alive()):
+        if not packet_seen and not sniffer.running and (not sniffer.thread or not sniffer.thread.is_alive()):
             raise Scapy_Exception("Sniffer thread exited immediately (check Administrator privileges or promiscuous mode support).")
 
         try:

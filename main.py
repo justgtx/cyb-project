@@ -30,6 +30,7 @@ from sniffer.dissector import dissect_packet
 from logging_system.logger import PacketLogger
 from logging_system.packet_statistics import PacketStatistics
 from sniffer.menu import *
+import platform
 
 # Establish project directories
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -55,12 +56,16 @@ def _fallback_extract(pkt) -> dict | None:
     """
     Fallback approach if the dissector's
     "dissect_packet" method does not work as expected.
-
-    param pkt: the pkt to extract information from
-    return: the packets data
     """
-
-    if not pkt.haslayer("IP"):
+    if pkt.haslayer("IP"):
+        ip_layer = pkt["IP"]
+        proto = ip_layer.proto
+        payload_len = len(ip_layer.payload)
+    elif pkt.haslayer("IPv6"):
+        ip_layer = pkt["IPv6"]
+        proto = ip_layer.nh
+        payload_len = ip_layer.plen
+    else:
         return None
     
     raw_payload = (
@@ -70,10 +75,10 @@ def _fallback_extract(pkt) -> dict | None:
     )
     
     data = {
-        "src_ip": pkt["IP"].src,
-        "dst_ip": pkt["IP"].dst,
-        "protocol": pkt["IP"].proto,
-        "payload_len": len(pkt["IP"].payload),
+        "src_ip": ip_layer.src,
+        "dst_ip": ip_layer.dst,
+        "protocol": proto,
+        "payload_len": payload_len,
         "payload": raw_payload[:60] if raw_payload else None,
     }
     
@@ -85,7 +90,6 @@ def _fallback_extract(pkt) -> dict | None:
             "flags": str(pkt["TCP"].flags),
             "seq": pkt["TCP"].seq,
         }
-
     elif pkt.haslayer("UDP"):
         data["protocol"] = "UDP"
         data["udp"] = {
@@ -274,20 +278,30 @@ def wifi_mode(logger):
     # Ask how many packets the user wants to capture
     packet_count = get_packet_count()
     
-    # Let PacketSniffer auto-detect the Wi-Fi NIC and attempt 802.11 Monitor Mode
-    wifi_sniffer = PacketSniffer(interface=None, bpf_filter="", monitor_mode=True)
+    # Keep en0 associated on macOS so IPv4/IPv6 traffic flows; attempt monitor mode elsewhere
+    use_monitor = platform.system() != "Darwin"
+    wifi_sniffer = PacketSniffer(
+        interface=None,
+        bpf_filter="",
+        monitor_mode=use_monitor,
+    )
     wifi_statistics = PacketStatistics()
+
     print(f"\nUsing network interface: {wifi_sniffer.interface}")
     logger.info(f"Capturing live Wi-Fi traffic on '{wifi_sniffer.interface}'...")
 
+    start_count = len(captured_packets)
+
     def _wifi_callback(pkt):
         process_packet(pkt, logger, wifi_statistics)
-        if len(captured_packets) % 10 == 0 or len(captured_packets) == 1:
-            print(f"\rPackets captured: {len(captured_packets)}", end="", flush=True)
+        session_count = len(captured_packets) - start_count
+        #if session_count % 10 == 0 or session_count == 1:
+         #   print(f"\rPackets captured this session: {session_count}\n", end="", flush=True)
 
     # Start the packet sniffer
     try:
         wifi_sniffer.start(packet_callback=_wifi_callback, packet_count=packet_count)
+        print()
     except KeyboardInterrupt:
         print()
         logger.info("Wi-Fi capture stopped by user.")
