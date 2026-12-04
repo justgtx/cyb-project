@@ -13,9 +13,13 @@ import time
 
 from typing import Callable, Optional
 
-from scapy.packet import Packet, IP, Ether, Raw, TCP
+#from scapy.packet import Packet, IP, Ether, Raw, TCP
 from scapy.all import AsyncSniffer, sniff, get_if_list, conf
 from scapy.error import Scapy_Exception
+
+from scapy.packet import Packet, Raw
+from scapy.layers.l2 import Ether
+from scapy.layers.inet import IP, TCP
 
 logging.basicConfig(
     level = logging.INFO,
@@ -124,6 +128,9 @@ class PacketSniffer:
             logger.warning(f"Could not configure Linux monitor mode via iw ({err}); relying on Scapy monitor=True.")
     
     def _run_async_sniff(self, packet_callback: Callable[[Packet], None], packet_count: int, monitor: bool) -> None:
+        if monitor and platform.system() == "Darwin":
+            conf.use_pcap = True
+
         sniffer = AsyncSniffer(
             iface=self.interface,
             filter=self.bpfilter if self.bpfilter else None,

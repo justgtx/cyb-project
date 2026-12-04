@@ -274,19 +274,22 @@ def wifi_mode(logger):
     # Ask how many packets the user wants to capture
     packet_count = get_packet_count()
     
-    # Automatically identify the default network interface
-    interface = conf.iface.name
-    print(f"\nUsing network interface: {interface}")
-    
-    # Create the Wi-Fi packet sniffer and statistics
-    wifi_sniffer = PacketSniffer(interface=interface, bpf_filter="", monitor_mode=False)
+    # Let PacketSniffer auto-detect the Wi-Fi NIC and attempt 802.11 Monitor Mode
+    wifi_sniffer = PacketSniffer(interface=None, bpf_filter="", monitor_mode=True)
     wifi_statistics = PacketStatistics()
+    print(f"\nUsing network interface: {wifi_sniffer.interface}")
     logger.info(f"Capturing live Wi-Fi traffic on '{wifi_sniffer.interface}'...")
+
+    def _wifi_callback(pkt):
+        process_packet(pkt, logger, wifi_statistics)
+        if len(captured_packets) % 10 == 0 or len(captured_packets) == 1:
+            print(f"\rPackets captured: {len(captured_packets)}", end="", flush=True)
 
     # Start the packet sniffer
     try:
-        wifi_sniffer.start(packet_callback=lambda pkt: process_packet(pkt, logger, wifi_statistics), packet_count=packet_count)
+        wifi_sniffer.start(packet_callback=_wifi_callback, packet_count=packet_count)
     except KeyboardInterrupt:
+        print()
         logger.info("Wi-Fi capture stopped by user.")
 
     # Display capture statistics

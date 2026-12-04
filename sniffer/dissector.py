@@ -12,6 +12,18 @@ from scapy.packet import Packet as ScapyPacket
 from scapy.layers.l2 import Ether
 from scapy.layers.inet import IP
 from scapy.layers.dot11 import RadioTap, Dot11, Dot11Beacon, Dot11ProbeReq, Dot11WEP
+from scapy.layers.inet6 import IPv6
+
+@dataclass
+class IPv6Header:
+    version: int        # 4 bits
+    traffic_class: int  # 8 bits
+    flow_label: int     # 20 bits
+    payload_length: int # 16 bits
+    next_header: int    # 8 bits (6=TCP, 17=UDP, 58=ICMPv6)
+    hop_limit: int      # 8 bits
+    src_ip: str         # 128 bits
+    dst_ip: str         # 128 bits
 
 @dataclass
 class IPv4Header:
@@ -39,11 +51,13 @@ class WirelessHeader:
     rssi_dbm: Optional[int] = None
     encrypted: bool = False
     
-@dataclass# handle for the optional part
+@dataclass
 class Packet:
     raw_data: bytes
-    ip: Optional[IPv4Header] = None   # None for non-IP frames like ARP
+    ip: Optional[IPv4Header | IPv6Header] = None   # None for non-IP frames like ARP
     wifi: Optional[WirelessHeader] = None
+    tcp: Optional[dict] = None
+    udp: Optional[dict] = None
 
 _DOT11_TYPES = {
     0: "Management",
@@ -69,6 +83,23 @@ def parse_ipv4(data: bytes) -> IPv4Header:
         csum,
         socket.inet_ntoa(src),
         socket.inet_ntoa(dst),
+    )
+
+def parse_ipv6(data: bytes) -> IPv6Header:
+    if len(data) < 40:
+        raise ValueError("truncated IPv6 header")
+    ver_tc_fl, payload_len, next_hdr, hop_limit, src, dst = struct.unpack(
+        "!IHBB16s16s", data[:40]
+    )
+    return IPv6Header(
+        version=(ver_tc_fl >> 28) & 0x0F,
+        traffic_class=(ver_tc_fl >> 20) & 0xFF,
+        flow_label=ver_tc_fl & 0xFFFFF,
+        payload_length=payload_len,
+        next_header=next_hdr,
+        hop_limit=hop_limit,
+        src_ip=socket.inet_ntop(socket.AF_INET6, src),
+        dst_ip=socket.inet_ntop(socket.AF_INET6, dst),
     )
     
 def parse_dot11(scapy_pkt: ScapyPacket) -> WirelessHeader:
@@ -105,16 +136,38 @@ def parse_dot11(scapy_pkt: ScapyPacket) -> WirelessHeader:
 
 
 def dissect_packet(scapy_pkt: ScapyPacket) -> Packet:
-    """Dissects both 802.11 Monitor Mode frames and standard Ethernet/Managed Wi-Fi frames."""
+    """Dissects 802.11 Monitor Mode frames, IPv4, and IPv6 packets."""
     raw_bytes = bytes(scapy_pkt)
     wifi_hdr: Optional[WirelessHeader] = None
-    ip_hdr: Optional[IPv4Header] = None
+    ip_hdr: Optional[IPv4Header | IPv6Header] = None
+    tcp_info: Optional[dict] = None
+    udp_info: Optional[dict] = None
 
     if scapy_pkt.haslayer(Dot11):
         wifi_hdr = parse_dot11(scapy_pkt)
 
-    # Extract IPv4 via your struct parser if present (e.g., Managed Mode, Ethernet, or open Wi-Fi)
     if scapy_pkt.haslayer(IP):
-        ip_bytes = bytes(scapy_pkt[IP])
-        ip_hdr = parse_ipv4(ip_bytes)
-    return Packet(raw_data=raw_bytes, ip=ip_hdr, wifi=wifi_hdr)
+        ip_hdr = parse_ipv4(bytes(scapy_pkt[IP]))
+    elif scapy_pkt.haslayer(IPv6):
+        ip_hdr = parse_ipv6(bytes(scapy_pkt[IPv6]))
+
+    if scapy_pkt.haslayer(TCP):
+        tcp_info = {
+            "src_port": scapy_pkt[TCP].sport,
+            "dst_port": scapy_pkt[TCP].dport,
+            "flags": str(scapy_pkt[TCP].flags),
+            "seq": scapy_pkt[TCP].seq,
+        }
+    elif scapy_pkt.haslayer(UDP):
+        udp_info = {
+            "src_port": scapy_pkt[UDP].sport,
+            "dst_port": scapy_pkt[UDP].dport,
+        }
+
+    return Packet(
+        raw_data=raw_bytes,
+        ip=ip_hdr,
+        wifi=wifi_hdr,
+        tcp=tcp_info,
+        udp=udp_info,
+    )
