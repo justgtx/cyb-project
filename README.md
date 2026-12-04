@@ -14,7 +14,13 @@ cyb class
 - icmp_test.py : Sends ICMP test packets to loopback (echo request, echo reply, destination unreachable, time exceeded, large payload)
 - udp_test.py : Sends UDP test packets to loopback (basic, different ports, no payload, DNS port 53, large payload)
 - tcp_test.py : Sends TCP test packets to loopback (basic SYN, SYN with different ports, ACK, SYN+ACK, ACK with payload, SYN with large payload)
-- NOTE: each test file has a run() function that main.py will call once the sniffer is listening/completed. Each test can also be run by itself. 
+- NOTE: each test file has a run() function that main.py will call once the sniffer is listening/completed. Each test can also be run by itself.
+
+**Running the Packet Sniffer***
+Our packet sniffer code (all relevant files) is delivered within a .zip file.
+Users simply run the main script using the following command:
+
+python main.py
 
 <br>
 
