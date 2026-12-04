@@ -1,13 +1,21 @@
-import subprocess
-import sys
+"""
+capture.py
+The primary file for the packet sniffer. 
+
+Author: Jackson Neering, Gio Williams
+"""
+
 import logging
+import os 
+import platform 
+import subprocess
+import time 
+
 from typing import Callable, Optional
-from scapy.packet import Packet
-import os
-import platform
+
+from scapy.packet import Packet, IP, Ether, Raw, TCP
 from scapy.all import AsyncSniffer, sniff, get_if_list, conf
 from scapy.error import Scapy_Exception
-import time
 
 logging.basicConfig(
     level = logging.INFO,
@@ -42,14 +50,6 @@ class PacketSniffer:
         else:
             self.interface = interface or self._detect_wifi_interface()
             self._validate_interface()
-    def _validate_interface(self) -> None:
-        #basically ensures that the required NIC is on the system
-        available = get_if_list()
-        if self.interface not in available:
-            raise ValueError(
-                f"Interface '{self.interface}' not found. "
-                f"Available interfaces: {', '.join(available)}"
-            )
     
     def _detect_wifi_interface(self) -> str:
         os_name = platform.system()
@@ -149,7 +149,7 @@ class PacketSniffer:
                 sniffer.stop()
             raise
     
-    #packet writing 
+    # Packet writing 
     def start(self, packet_callback: Callable[[Packet], None], packet_count: int = 0) -> None:
         if self.pcap_file:
             logger.info(f"Reading offline PCAP: {self.pcap_file}")

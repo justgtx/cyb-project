@@ -1,3 +1,9 @@
+"""
+dissector.py
+
+Author: Gio Williams
+"""
+
 import socket
 import struct
 from dataclasses import dataclass

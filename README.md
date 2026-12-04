@@ -6,7 +6,6 @@ cyb class
 - capture.py : Network Interface Card (NIC) + Promiscuous Mode + BPF Filter Handling
 -   NOTE: add offline (pcap) mode initially, and then develop it for active network sniffing.
 - dissector.py : Parse raw bytes and layers into clean data objects
-- reassembler.py : Stateful TCP stream tracking, sequence ordering, payload extraction
 - logger.py : Console formatting, live alerts, and .pcap
 
 <br>
@@ -17,3 +16,10 @@ cyb class
 - tcp_test.py : Sends TCP test packets to loopback (basic SYN, SYN with different ports, ACK, SYN+ACK, ACK with payload, SYN with large payload)
 - NOTE: each test file has a run() function that main.py will call once the sniffer is listening/completed. Each test can also be run by itself. 
 
+<br>
+
+**(NEW) Different Modes**
+1. Test Mode: generated TCP, UDP, and ICMP traffic.
+2. Beginner Mode: live traffic with a predefined filter. Simple visualizations.
+3. Advanced Mode: live traffic using a custom BPF filter. More visualizations.
+4. Wifi Mode

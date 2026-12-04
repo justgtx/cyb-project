@@ -1,3 +1,10 @@
+"""
+logger.py
+Adds the logging functionality.
+
+Author: Jackson Neering
+"""
+
 import json
 import logging
 from dataclasses import asdict, is_dataclass
@@ -79,25 +86,30 @@ class PacketLogger:
         return f"{base} | {details}" if details else base
     
     def _extract_endpoints(self, data: dict[str, Any]) -> tuple[str, str]:
-        #extracts source and destination addresses from the packet data
+        # Extracts source and destination addresses.
+
         ip_layer = data.get("ipv4") or data.get("ip") or data
         arp_layer = data.get("arp") or {}
         eth_layer = data.get("eth") or data.get("ethernet") or {}
 
-        src_ip = ip_layer.get("src_ip") or arp_layer.get("src_ip") or "N/A"
-        dst_ip = ip_layer.get("dst_ip") or arp_layer.get("dst_ip") or "N/A"
+        src_ip = ip_layer.get("src_ip") or arp_layer.get("src_ip")
+        dst_ip = ip_layer.get("dst_ip") or arp_layer.get("dst_ip")
 
-        transport = data.get("transport") or "N/A"
-        src_port = data.get("src_port") or "N/A"
-        dst_port = data.get("dst_port") or "N/A"
-        
         if src_ip and dst_ip:
-            src = f"{src_ip}:{src_port}" if src_port is not None else str(src_ip)
-            dst = f"{dst_ip}:{dst_port}" if dst_port is not None else str(dst_ip)
+            tcp = data.get("tcp") or {}
+            udp = data.get("udp") or {}
+
+            src_port = tcp.get("src_port") or udp.get("src_port")
+            dst_port = tcp.get("dst_port") or udp.get("dst_port")
+
+            src = f"{src_ip}:{src_port}" if src_port else str(src_ip)
+            dst = f"{dst_ip}:{dst_port}" if dst_port else str(dst_ip)
+
             return src, dst
         
         src_mac = eth_layer.get("src_mac") or "N/A"
         dst_mac = eth_layer.get("dst_mac") or "N/A"
+
         return src_mac, dst_mac
     
     def _extract_details(self, data: dict[str, Any], proto: str) -> str:
